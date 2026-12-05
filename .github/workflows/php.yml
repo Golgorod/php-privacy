@@ -19,12 +19,22 @@ jobs:
         php-version:
           - "8.1"
           - "8.5"
+          - "8.6"
         dependencies:
           - "lowest"
           - "highest"
 
     steps:
     - uses: actions/checkout@v3
+
+    - name: Show PHP and libsodium
+      continue-on-error: true
+      run: |
+        php -r '
+          $sodium = defined("SODIUM_LIBRARY_VERSION") ? SODIUM_LIBRARY_VERSION : "not available";
+          $mlkem = function_exists("sodium_crypto_kem_mlkem768_seed_keypair") ? "yes" : "no";
+          echo "::notice title=PHP ${{ matrix.php-version }}/${{ matrix.dependencies }}::PHP ", PHP_VERSION, ", libsodium ", $sodium, ", ML-KEM-768 ", $mlkem, PHP_EOL;
+        '
 
     - name: Install argon2
       run: sudo apt-get install -y argon2
