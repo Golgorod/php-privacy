@@ -408,6 +408,10 @@ class MlKem768X25519Test extends OpenPGPTestCase
                     );
                     $this->fail("Secret key material of {$length} octets was accepted.");
                 } catch (\LengthException $e) {
+                    if (PHP_VERSION_ID < 80200) {
+                        // #[\SensitiveParameter] needs PHP 8.2
+                        continue;
+                    }
                     foreach (self::traceStrings($e) as $string) {
                         $this->assertFalse(
                             str_contains($string, substr($truncated, 0, 16)),
