@@ -2,7 +2,7 @@ name: PHP 8.6 with libsodium 1.0.22
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "messung/**" ]
   pull_request:
     branches: [ "master" ]
 
