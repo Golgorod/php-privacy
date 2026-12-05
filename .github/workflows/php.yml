@@ -26,7 +26,7 @@ jobs:
           - "highest"
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v5
 
     - name: Setup PHP
       uses: shivammathur/setup-php@v2
@@ -52,7 +52,7 @@ jobs:
 
     - name: Cache Composer packages
       id: composer-cache
-      uses: actions/cache@v3
+      uses: actions/cache@v5
       with:
         path: vendor
         key: ${{ runner.os }}-php-${{ matrix.php-version }}-${{ matrix.dependencies }}-${{ hashFiles('composer.json') }}
@@ -71,4 +71,17 @@ jobs:
     # Docs: https://getcomposer.org/doc/articles/scripts.md
 
     - name: Run test suite
-      run: composer run-script test
+      run: composer run-script test -- --log-junit junit.xml
+
+    - name: Report failing tests (fork run)
+      if: failure()
+      run: |
+        php -r '
+          $x = simplexml_load_file("junit.xml");
+          foreach ($x->xpath("//testcase[error or failure]") as $t) {
+            $e = $t->error ?: $t->failure;
+            $m = strtok(trim((string) $e), "\n");
+            echo "::error title=", $t["class"], "::", $t["name"], ": ", substr($m, 0, 180), PHP_EOL;
+          }
+        '
+
