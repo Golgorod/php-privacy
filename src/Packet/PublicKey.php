@@ -323,6 +323,8 @@ class PublicKey extends AbstractPacket implements PublicKeyPacketInterface
                 $bytes,
                 EdDSACurve::Ed25519,
             ),
+            KeyAlgorithm::MlKem768X25519
+                => Key\MlKem768X25519PublicKeyMaterial::fromBytes($bytes),
             KeyAlgorithm::Ed448 => Key\EdDSAPublicKeyMaterial::fromBytes(
                 $bytes,
                 EdDSACurve::Ed448,
