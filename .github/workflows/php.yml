@@ -128,6 +128,18 @@ jobs:
         make -j"$(nproc)" > /dev/null
         sudo cp modules/sodium.so "$(php -r 'echo ini_get("extension_dir");')/sodium.so"
 
+    - name: Where sodium comes from (fork run)
+      if: always()
+      run: |
+        dir="$(php -r 'echo ini_get("extension_dir");')"
+        echo "::notice title=extension_dir::$dir"
+        echo "::notice title=sodium.so::$(ls -l "$dir"/sodium.so 2>&1 | tr -s ' ')"
+        echo "::notice title=ldd sodium.so::$(ldd "$dir"/sodium.so 2>&1 | grep -i sodium | tr -s ' \t' ' ' | tr '\n' ';')"
+        echo "::notice title=ini::$(php --ini | tr '\n' ';')"
+        echo "::notice title=sodium ini::$(grep -rl sodium /etc/php/*/cli/conf.d /etc/php/*/mods-available 2>/dev/null | tr '\n' ';')"
+        echo "::notice title=shared or static::$(php -r '$e = new ReflectionExtension("sodium"); echo $e->getVersion(), " ", get_cfg_var("cfg_file_path");'), $(php -n -m | grep -c sodium) with php -n"
+        echo "::notice title=php binary::$(readlink -f "$(command -v php)")"
+
     - name: Show PHP and libsodium
       run: |
         php -r '
