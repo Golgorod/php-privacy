@@ -138,6 +138,8 @@ jobs:
           LDFLAGS="-Wl,-rpath,/opt/libsodium/lib" > /dev/null
         make -j"$(nproc)" > /dev/null
         sudo make install > /dev/null
+        # Without a php.ini the memory limit is 128M, too small for the suite.
+        echo "memory_limit=-1" | sudo tee /opt/php/lib/php.ini > /dev/null
         echo /opt/php/bin >> "$GITHUB_PATH"
 
     - name: Show PHP and libsodium
