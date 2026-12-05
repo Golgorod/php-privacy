@@ -87,25 +87,32 @@ jobs:
 
   mlkem:
     # ML-KEM-768 (RFC 9980) needs ext/sodium built against libsodium 1.0.22
-    # or later; the PHP packages on the runner link libsodium 1.0.18.
+    # or later. The PHP of setup-php has sodium built in, against libsodium
+    # 1.0.18, so this job builds PHP itself.
     name: build (8.6, libsodium 1.0.22)
 
     runs-on: ubuntu-latest
 
     env:
+      PHP_VERSION: "8.6.0"
       LIBSODIUM_VERSION: "1.0.22"
       LIBSODIUM_SHA256: "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349"
 
     steps:
     - uses: actions/checkout@v5
 
-    - name: Setup PHP
+    # Only for Composer; the PHP built below comes first in PATH.
+    - name: Setup Composer
       uses: shivammathur/setup-php@v2
       with:
         php-version: "8.6"
-        extensions: gmp
-        tools: phpize, php-config
+        tools: composer
         coverage: none
+
+    - name: Install build dependencies
+      run: |
+        sudo apt-get update > /dev/null
+        sudo apt-get install -y argon2 pkg-config libxml2-dev libssl-dev zlib1g-dev libgmp-dev libonig-dev libbz2-dev > /dev/null
 
     - name: Build libsodium
       run: |
@@ -117,28 +124,21 @@ jobs:
         make -j"$(nproc)" > /dev/null
         sudo make install > /dev/null
 
-    - name: Build ext/sodium against it
+    - name: Build PHP
       run: |
-        version="$(php -r 'echo PHP_VERSION;')"
-        curl -fsSL -o php.tar.gz "https://www.php.net/distributions/php-${version}.tar.gz"
-        tar xzf php.tar.gz "php-${version}/ext/sodium"
-        cd "php-${version}/ext/sodium"
-        phpize > /dev/null
-        PKG_CONFIG_PATH=/opt/libsodium/lib/pkgconfig ./configure --with-sodium LDFLAGS="-Wl,-rpath,/opt/libsodium/lib" > /dev/null
+        curl -fsSL -o php.tar.gz "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz"
+        tar xzf php.tar.gz
+        cd "php-${PHP_VERSION}"
+        PKG_CONFIG_PATH=/opt/libsodium/lib/pkgconfig ./configure --prefix=/opt/php \
+          --disable-all --disable-cgi --enable-cli --without-pcre-jit \
+          --with-sodium --with-openssl --with-zlib --with-bz2 --with-gmp \
+          --enable-bcmath --enable-ctype --enable-dom --enable-xml --enable-xmlwriter \
+          --enable-simplexml --with-libxml --enable-mbstring --enable-tokenizer \
+          --enable-filter --enable-phar --enable-fileinfo --with-iconv --enable-pcntl \
+          LDFLAGS="-Wl,-rpath,/opt/libsodium/lib" > /dev/null
         make -j"$(nproc)" > /dev/null
-        sudo cp modules/sodium.so "$(php -r 'echo ini_get("extension_dir");')/sodium.so"
-
-    - name: Where sodium comes from (fork run)
-      if: always()
-      run: |
-        dir="$(php -r 'echo ini_get("extension_dir");')"
-        echo "::notice title=extension_dir::$dir"
-        echo "::notice title=sodium.so::$(ls -l "$dir"/sodium.so 2>&1 | tr -s ' ')"
-        echo "::notice title=ldd sodium.so::$(ldd "$dir"/sodium.so 2>&1 | grep -i sodium | tr -s ' \t' ' ' | tr '\n' ';')"
-        echo "::notice title=ini::$(php --ini | tr '\n' ';')"
-        echo "::notice title=sodium ini::$(grep -rl sodium /etc/php/*/cli/conf.d /etc/php/*/mods-available 2>/dev/null | tr '\n' ';')"
-        echo "::notice title=shared or static::$(php -r '$e = new ReflectionExtension("sodium"); echo $e->getVersion(), " ", get_cfg_var("cfg_file_path");'), $(php -n -m | grep -c sodium) with php -n"
-        echo "::notice title=php binary::$(readlink -f "$(command -v php)")"
+        sudo make install > /dev/null
+        echo /opt/php/bin >> "$GITHUB_PATH"
 
     - name: Show PHP and libsodium
       run: |
@@ -147,8 +147,8 @@ jobs:
           exit(function_exists("sodium_crypto_kem_mlkem768_seed_keypair") ? 0 : 1);
         '
 
-    - name: Install argon2
-      run: sudo apt-get install -y argon2
+    - name: Show Composer
+      run: composer --version
 
     - name: Install dependencies
       run: composer update --prefer-dist --no-progress
@@ -156,7 +156,7 @@ jobs:
     - name: Run test suite
       run: composer run-script test -- --log-junit junit.xml
 
-    - name: Report skipped ML-KEM tests (fork run)
+    - name: Report ML-KEM tests (fork run)
       if: always() && hashFiles('junit.xml') != ''
       run: |
         php -r '
