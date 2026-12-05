@@ -85,3 +85,72 @@ jobs:
           }
         '
 
+  mlkem:
+    # ML-KEM-768 (RFC 9980) needs ext/sodium built against libsodium 1.0.22
+    # or later; the PHP packages on the runner link libsodium 1.0.18.
+    name: build (8.6, libsodium 1.0.22)
+
+    runs-on: ubuntu-latest
+
+    env:
+      LIBSODIUM_VERSION: "1.0.22"
+      LIBSODIUM_SHA256: "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349"
+
+    steps:
+    - uses: actions/checkout@v5
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: "8.6"
+        extensions: gmp
+        tools: phpize, php-config
+        coverage: none
+
+    - name: Build libsodium
+      run: |
+        curl -fsSL -o libsodium.tar.gz "https://download.libsodium.org/libsodium/releases/libsodium-${LIBSODIUM_VERSION}.tar.gz"
+        echo "${LIBSODIUM_SHA256}  libsodium.tar.gz" | sha256sum -c -
+        tar xzf libsodium.tar.gz
+        cd "libsodium-${LIBSODIUM_VERSION}"
+        ./configure --prefix=/opt/libsodium --disable-dependency-tracking > /dev/null
+        make -j"$(nproc)" > /dev/null
+        sudo make install > /dev/null
+
+    - name: Build ext/sodium against it
+      run: |
+        version="$(php -r 'echo PHP_VERSION;')"
+        curl -fsSL -o php.tar.gz "https://www.php.net/distributions/php-${version}.tar.gz"
+        tar xzf php.tar.gz "php-${version}/ext/sodium"
+        cd "php-${version}/ext/sodium"
+        phpize > /dev/null
+        ./configure --with-sodium=/opt/libsodium LDFLAGS="-Wl,-rpath,/opt/libsodium/lib" > /dev/null
+        make -j"$(nproc)" > /dev/null
+        sudo cp modules/sodium.so "$(php -r 'echo ini_get("extension_dir");')/sodium.so"
+
+    - name: Show PHP and libsodium
+      run: |
+        php -r '
+          echo "::notice title=PHP 8.6/libsodium ${{ env.LIBSODIUM_VERSION }}::PHP ", PHP_VERSION, ", libsodium ", SODIUM_LIBRARY_VERSION, ", ML-KEM-768 ", function_exists("sodium_crypto_kem_mlkem768_seed_keypair") ? "yes" : "no", PHP_EOL;
+          exit(function_exists("sodium_crypto_kem_mlkem768_seed_keypair") ? 0 : 1);
+        '
+
+    - name: Install argon2
+      run: sudo apt-get install -y argon2
+
+    - name: Install dependencies
+      run: composer update --prefer-dist --no-progress
+
+    - name: Run test suite
+      run: composer run-script test -- --log-junit junit.xml
+
+    - name: Report skipped ML-KEM tests (fork run)
+      if: always()
+      run: |
+        php -r '
+          $x = simplexml_load_file("junit.xml");
+          foreach ($x->xpath("//testcase[contains(@class, \"MlKem768X25519\")]") as $t) {
+            $s = isset($t->skipped) ? "skipped" : ((isset($t->error) || isset($t->failure)) ? "failed" : "passed");
+            echo "::notice title=", $t["name"], "::", $s, PHP_EOL;
+          }
+        '
