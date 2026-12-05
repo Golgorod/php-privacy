@@ -124,7 +124,7 @@ jobs:
         tar xzf php.tar.gz "php-${version}/ext/sodium"
         cd "php-${version}/ext/sodium"
         phpize > /dev/null
-        ./configure --with-sodium=/opt/libsodium LDFLAGS="-Wl,-rpath,/opt/libsodium/lib" > /dev/null
+        PKG_CONFIG_PATH=/opt/libsodium/lib/pkgconfig ./configure --with-sodium LDFLAGS="-Wl,-rpath,/opt/libsodium/lib" > /dev/null
         make -j"$(nproc)" > /dev/null
         sudo cp modules/sodium.so "$(php -r 'echo ini_get("extension_dir");')/sodium.so"
 
@@ -145,7 +145,7 @@ jobs:
       run: composer run-script test -- --log-junit junit.xml
 
     - name: Report skipped ML-KEM tests (fork run)
-      if: always()
+      if: always() && hashFiles('junit.xml') != ''
       run: |
         php -r '
           $x = simplexml_load_file("junit.xml");
